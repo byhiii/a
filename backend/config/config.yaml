@@ -1,0 +1,28 @@
+# 服务配置
+server:
+  port: 8080
+  mode: debug  # debug | release | test
+
+# 数据库配置
+database:
+  host: 127.0.0.1
+  port: 3306
+  user: root
+  password: "123456"
+  dbname: scheduling_saas
+  charset: utf8mb4
+
+# Redis 配置
+redis:
+  addr: "127.0.0.1:6379"
+  password: ""
+  db: 0
+
+# RabbitMQ 配置
+rabbitmq:
+  url: "amqp://guest:guest@127.0.0.1:5672/"
+
+# JWT 配置
+jwt:
+  secret: "scheduling-saas-jwt-secret-key-2026"
+  expire_hours: 24
