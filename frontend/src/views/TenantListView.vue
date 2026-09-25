@@ -10,7 +10,6 @@ const customerStore = useCustomerStore()
 const tenants = ref<TenantPublicItem[]>([])
 const total = ref(0)
 const loading = ref(true)
-const page = ref(1)
 const searchText = ref("")
 
 onMounted(async () => {

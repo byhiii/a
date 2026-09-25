@@ -1,13 +1,11 @@
 <script setup lang="ts">
 import { ref, onMounted, computed } from "vue"
 import { useUserStore } from "@/stores/user"
-import { useRouter } from "vue-router"
 import { getDashboardFullApi, type DashboardFullData } from "@/api/dashboard"
 import { updateBookingStatusApi } from "@/api/booking-mgmt"
 import { showToast } from "@/utils/toast"
 
 const user = useUserStore()
-const router = useRouter()
 const loading = ref(true)
 
 const data = ref<DashboardFullData>({

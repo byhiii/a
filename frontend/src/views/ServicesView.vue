@@ -47,7 +47,9 @@ async function submit() {
 
 async function del(id: number) {
   if (!confirm("确定删除？")) return
-  try { await deleteServiceApi(id); fetch() }
+  // 这里原先写的是 fetch()，但本组件没有名为 fetch 的函数（应为 fetchServices），
+  // 导致删除成功后列表不会刷新，且 vue-tsc 类型检查直接报错使 npm run build 失败。
+  try { await deleteServiceApi(id); fetchServices() }
   catch { /* toast */ }
 }
 

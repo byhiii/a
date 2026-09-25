@@ -4,6 +4,15 @@
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.app.tsbuildinfo",
     "types": ["vite/client"],
 
+    /* 路径别名：vite.config.ts 里已配置 resolve.alias["@"] -> src，
+       但 TypeScript 不会读取 Vite 的配置，必须在此显式声明 paths，
+       否则 vue-tsc 会报 "Cannot find module '@/api/...'" 导致 npm run build 失败。
+       TS 4.1+ 的 paths 无需 baseUrl（baseUrl 自 TS 6.0 起已废弃）；
+       不写 baseUrl 时 paths 相对于本文件所在目录解析。 */
+    "paths": {
+      "@/*": ["./src/*"]
+    },
+
     /* Linting */
     "noUnusedLocals": true,
     "noUnusedParameters": true,

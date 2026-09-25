@@ -1,8 +1,7 @@
 <script setup lang="ts">
-import { ref, reactive, onMounted } from "vue"
+import { ref, onMounted } from "vue"
 import { getCustomersApi, getCustomerBookingsApi, type CustomerListItem } from "@/api/customer-mgmt"
 import type { CustomerBookingItem } from "@/api/customer"
-import { showToast } from "@/utils/toast"
 
 const list = ref<CustomerListItem[]>([])
 const total = ref(0)
