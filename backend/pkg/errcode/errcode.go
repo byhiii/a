@@ -20,6 +20,9 @@ const (
 	// 服务项目 2100-2199
 	ErrServiceNotFound = 2100 // 服务项目不存在
 
+	// 预约 2150-2199
+	ErrSlotTaken = 2150 // 时段已被占用
+
 	// 工作时间 2200-2299
 	ErrWorkingHoursConflict = 2200 // 工作时间冲突
 
@@ -42,6 +45,7 @@ var messages = map[int]string{
 	ErrTenantNotFound:      "账号不存在",
 	ErrTenantWrongPassword: "密码错误",
 	ErrServiceNotFound:       "服务项目不存在",
+	ErrSlotTaken:             "该时段已被预约，请选择其他时间",
 	ErrWorkingHoursConflict:  "工作时间与已有设置冲突",
 	ErrCustomerEmailExists:   "该邮箱已被注册，请直接登录",
 	ErrCustomerNotFound:      "账号不存在，请先注册",

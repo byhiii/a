@@ -1,4 +1,15 @@
-version: "3.8"
+# 完整本地环境：MySQL + Redis + RabbitMQ + 后端 + 消费者 + 前端
+#
+# 用法：
+#   docker compose up -d --build
+#   curl http://localhost:8080/readyz
+#
+# 端口映射刻意避开本机常用端口，防止与已装的 MySQL/Redis 冲突：
+#   宿主机 3307 → 容器 3306
+#   宿主机 6380 → 容器 6379
+#
+# 注意：frontend 需要先构建 ./frontend/dist（cd frontend && npm ci && npm run build），
+# 否则 nginx 挂载的是空目录。
 
 services:
   mysql:
@@ -8,35 +19,51 @@ services:
       MYSQL_ROOT_PASSWORD: 123456
       MYSQL_DATABASE: scheduling_saas
     ports:
-      - "3306:3306"
+      - "3307:3306"
     volumes:
       - mysql_data:/var/lib/mysql
-    command: --default-authentication-plugin=mysql_native_password
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p123456"]
       interval: 10s
-      retries: 5
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    restart: unless-stopped
 
   redis:
     image: redis:7-alpine
     container_name: scheduling-redis
+    command: ["redis-server", "--appendonly", "yes"]
     ports:
-      - "6379:6379"
+      - "6380:6379"
+    volumes:
+      - redis_data:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
+      timeout: 3s
       retries: 5
+    restart: unless-stopped
 
   rabbitmq:
     image: rabbitmq:3-management
     container_name: scheduling-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
     ports:
       - "5672:5672"
-      - "15672:15672"
+      - "15672:15672"   # 管理台 http://localhost:15672
     healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "check_port_connectivity"]
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
       interval: 15s
+      timeout: 10s
       retries: 5
+      start_period: 40s
+    restart: unless-stopped
 
   backend:
     build:
@@ -46,7 +73,12 @@ services:
     ports:
       - "8080:8080"
     environment:
-      CONFIG_PATH: /app/config/config.yaml
+      # 与 Dockerfile 中实际拷贝的路径保持一致
+      CONFIG_PATH: /app/config/config.docker.yaml
+      # 如需临时覆盖，环境变量优先级高于配置文件：
+      # DB_HOST: mysql
+      # REDIS_ADDR: redis:6379
+      # RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
     depends_on:
       mysql:
         condition: service_healthy
@@ -54,6 +86,13 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/readyz"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
 
   consumer:
     build:
@@ -61,13 +100,14 @@ services:
       dockerfile: Dockerfile
     container_name: scheduling-consumer
     environment:
-      CONFIG_PATH: /app/config/config.yaml
+      CONFIG_PATH: /app/config/config.docker.yaml
     entrypoint: ["/app/consumer"]
     depends_on:
       mysql:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+    restart: unless-stopped
 
   frontend:
     image: nginx:alpine
@@ -75,9 +115,11 @@ services:
     ports:
       - "3333:80"
     volumes:
-      - ./frontend/dist:/usr/share/nginx/html
+      - ./frontend/dist:/usr/share/nginx/html:ro
     depends_on:
       - backend
+    restart: unless-stopped
 
 volumes:
   mysql_data:
+  redis_data:

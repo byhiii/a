@@ -2,6 +2,7 @@ package router
 
 import (
 	"scheduling-saas/internal/handler"
+	"scheduling-saas/internal/health"
 	"scheduling-saas/internal/middleware"
 	"scheduling-saas/internal/service"
 
@@ -27,6 +28,11 @@ func SetupWithAuth(
 	r.Use(middleware.CORS())
 	r.Use(middleware.Logger())
 	r.Use(middleware.Idempotent()) // 全局幂等中间件
+
+	// 运维端点：容器编排与负载均衡据此判断实例可用性。
+	// 放在业务前缀之外，且不经过限流与幂等中间件。
+	r.GET("/healthz", health.Healthz)
+	r.GET("/readyz", health.Readyz)
 
 	api := r.Group("/api/v1")
 	{

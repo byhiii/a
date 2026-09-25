@@ -1,0 +1,29 @@
+# Docker 环境配置：容器内各下游服务通过服务名互访。
+#
+# 与 config/config.yaml 的区别只有主机地址：
+# 本地跑用 127.0.0.1，容器里必须用 compose 中定义的服务名（mysql/redis/rabbitmq）。
+# 也可完全不使用本文件，改用环境变量覆盖（见 config.go 的 applyEnvOverrides）。
+
+server:
+  port: 8080
+  mode: release
+
+database:
+  host: mysql
+  port: 3306
+  user: root
+  password: "123456"
+  dbname: scheduling_saas
+  charset: utf8mb4
+
+redis:
+  addr: "redis:6379"
+  password: ""
+  db: 0
+
+rabbitmq:
+  url: "amqp://guest:guest@rabbitmq:5672/"
+
+jwt:
+  secret: "scheduling-saas-jwt-secret-key-2026"
+  expire_hours: 24

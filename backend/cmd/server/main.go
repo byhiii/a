@@ -26,6 +26,9 @@ func main() {
 	if err != nil {
 		log.Fatalf("加载配置失败: %v", err)
 	}
+	if err := cfg.Validate(); err != nil {
+		log.Fatalf("配置校验失败: %v", err)
+	}
 
 	// 2. 连接数据库 + 自动建表
 	if err := database.Init(&cfg.Database,
@@ -99,7 +102,8 @@ func main() {
 	// 7. 启动服务
 	addr := fmt.Sprintf(":%d", cfg.Server.Port)
 	log.Printf("服务启动: http://localhost%s", addr)
+	// log.Fatalf 不支持 %w（只支持 %v），此前误用会导致 go vet 报错
 	if err := r.Run(addr); err != nil {
-		log.Fatalf("服务启动失败: %w", err)
+		log.Fatalf("服务启动失败: %v", err)
 	}
 }

@@ -41,13 +41,24 @@ func (p *Pool) worker(id int) {
 	}
 }
 
-// Submit 提交任务（非阻塞，队列满则丢弃并记日志）
-func (p *Pool) Submit(task Task) {
+// Submit 提交任务。
+//
+// 返回 false 表示队列已满、任务未被接收。原实现无返回值且只是打日志，
+// 于是"提交失败"对调用方完全不可见 —— 预约下单成功但通知事件丢失这类问题
+// 会静默发生。调用方现在必须显式处理 false（例如降级为同步执行）。
+func (p *Pool) Submit(task Task) bool {
 	select {
 	case p.queue <- task:
+		return true
 	default:
-		log.Printf("[WorkerPool] 队列已满，丢弃任务")
+		log.Printf("[WorkerPool] 队列已满，任务未入队")
+		return false
 	}
+}
+
+// QueueLen 当前排队中的任务数，供监控与压测观测背压
+func (p *Pool) QueueLen() int {
+	return len(p.queue)
 }
 
 // Shutdown 优雅关闭：等待队列中所有任务完成
