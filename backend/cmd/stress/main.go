@@ -35,6 +35,13 @@ const (
 	modeRandom = "random" // 每人随机时段（测吞吐）
 	modeClean  = "clean"  // 清理测试数据
 	modeStep   = "step"   // 阶梯压测
+	modeRate   = "rate"   // 稳态压测：固定时长持续发压，测持续 QPS
+)
+
+// 稳态压测默认参数，可由命令行覆盖
+var (
+	rateWorkers = 20
+	rateSeconds = 20
 )
 
 func main() {
@@ -47,10 +54,105 @@ func main() {
 	case modeStep:
 		runStepStress(slug)
 		return
+	case modeRate:
+		runRateStress(slug)
+		return
 	}
 
 	runOnce(slug, mode, concurrency, parallel, 0, nil)
 }
+
+// ==================== 稳态压测（测持续 QPS）====================
+//
+// 与 runOnce 的区别：runOnce 是"发 N 个请求就结束"，测到的是瞬时爆发能力；
+// 本模式在固定时长内由多个 worker 持续发压，测到的是**稳态吞吐**。
+//
+// 两个关键设计：
+//  1. 每个请求使用互不相同的时段，避免撞上时段唯一约束而失败，
+//     这样测到的是"写入路径本身"的持续处理能力，而不是冲突率。
+//  2. 单独给出**成功写入 QPS**（成功数 ÷ 时长）。原报告的 QPS 是
+//     "总请求数 ÷ 耗时"，把限流与失败也计入了吞吐，不能反映真实处理能力。
+func runRateStress(slug string) {
+	svc := getService(slug)
+	if svc == nil {
+		return
+	}
+
+	// 清掉残留时段锁，避免旧锁把请求全挡掉
+	cleanRedisLocks()
+
+	fmt.Printf("\n══════════ 稳态压测 ══════════\n")
+	fmt.Printf("商户: %s   worker: %d   持续: %ds\n", slug, rateWorkers, rateSeconds)
+	fmt.Println("每个请求使用不同时段，避免相互冲突")
+
+	col := metrics.NewCollector()
+	deadline := time.Now().Add(time.Duration(rateSeconds) * time.Second)
+	start := time.Now()
+
+	var seq int64
+	var mu sync.Mutex
+
+	var wg sync.WaitGroup
+	for w := 0; w < rateWorkers; w++ {
+		wg.Add(1)
+		go func(workerID int) {
+			defer wg.Done()
+			for time.Now().Before(deadline) {
+				mu.Lock()
+				n := seq
+				seq++
+				mu.Unlock()
+
+				// 构造唯一时段：基准日 +7 天起，按 n 展开日期与时刻
+				dayOffset := 7 + int(n/(12*24))%60 // 最多展开 60 天
+				hour := 8 + int(n/12)%12           // 8:00 - 19:00
+				minute := int(n%12) * 5            // 0,5,...,55
+
+				date := time.Now().AddDate(0, 0, dayOffset).Format("2006-01-02")
+				slot := fmt.Sprintf("%02d:%02d", hour, minute)
+
+				bookSlot(col, slug, date, slot, workerID*100000+int(n), svc.ID)
+			}
+		}(w)
+	}
+	wg.Wait()
+
+	elapsed := time.Since(start)
+	col.TotalTime.Store(int64(elapsed))
+	s := col.Snapshot(0)
+	s.TotalTime = elapsed
+	s.QPS = float64(s.Success) / elapsed.Seconds() // 成功写入 QPS
+
+	var mem runtime.MemStats
+	runtime.ReadMemStats(&mem)
+	s.MemMB = float64(mem.Alloc) / 1024 / 1024
+
+	total := s.Success + s.Rejected + s.RateLimited + s.Errors
+	fmt.Println("─────── 结果 ───────")
+	fmt.Printf("总请求:          %d\n", total)
+	fmt.Printf("实际时长:        %v\n", elapsed)
+	fmt.Printf("✅ 成功写入:      %d\n", s.Success)
+	fmt.Printf("❌ 时段冲突拒绝:  %d\n", s.Rejected)
+	fmt.Printf("🚫 被限流(429):   %d\n", s.RateLimited)
+	fmt.Printf("⚠️  连接错误:     %d\n", s.Errors)
+	fmt.Println("─────── 吞吐 ───────")
+	fmt.Printf("成功写入 QPS:    %.2f 次/秒   ← 真实预订创建速率\n", s.QPS)
+	fmt.Printf("总请求吞吐:      %.0f 次/秒   ← 含限流与失败，参考值\n", float64(total)/elapsed.Seconds())
+	if s.Success > 0 {
+		fmt.Printf("P50 RT:          %v\n", s.P50RT)
+		fmt.Printf("P99 RT:          %v\n", s.P99RT)
+	}
+	fmt.Println("\n注: 公开预约接口固定限流 容量3/每秒1（按 IP），")
+	fmt.Println("    成功写入 QPS 上限约为 1.x 次/秒；要测无限流下的写入能力，")
+	fmt.Println("    需先调高该接口的限流参数。")
+
+	if s.Success > 0 {
+		fmt.Printf("🧹 清理 %d 条测试数据\n", s.Success)
+		cleanMySQL()
+		cleanRedisLocks()
+	}
+}
+
 
 // ==================== 单次压测 ====================
 
@@ -293,22 +395,40 @@ func parseArgs() (slug string, concurrency, parallel int, mode string) {
 	parallel = 500
 	mode = modeSame
 
+	// rate 模式下，数字参数依次解释为 worker 数与持续秒数
+	var nums []int
+
 	for _, arg := range os.Args[1:] {
 		switch arg {
-		case modeSame, modeRandom, modeClean, modeStep:
+		case modeSame, modeRandom, modeClean, modeStep, modeRate:
 			mode = arg
 		default:
 			if n, err := strconv.Atoi(arg); err == nil {
-				if concurrency == 500 {
-					concurrency = n
-				} else {
-					parallel = n
-				}
+				nums = append(nums, n)
 			} else if slug == "dentist" {
 				slug = arg
 			}
 		}
 	}
-	if parallel > 500 { parallel = 500 }
+
+	if mode == modeRate {
+		if len(nums) > 0 && nums[0] > 0 {
+			rateWorkers = nums[0]
+		}
+		if len(nums) > 1 && nums[1] > 0 {
+			rateSeconds = nums[1]
+		}
+		return
+	}
+
+	if len(nums) > 0 {
+		concurrency = nums[0]
+	}
+	if len(nums) > 1 {
+		parallel = nums[1]
+	}
+	if parallel > 500 {
+		parallel = 500
+	}
 	return
 }
