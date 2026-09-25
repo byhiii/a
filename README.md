@@ -39,10 +39,36 @@
 
 **修复**：`Submit` 返回 `bool`，调用方在入队失败时降级为同步发布。
 
-### 5. 消费端的幂等与重试互相冲突
+### 5. 消费端的幂等与重试互相冲突（含一处必然 panic）
 
-- 幂等标记 `SetNX(msg:idempotent:xxx, "1", 0)` 写在**发送之前**且**永不过期**：一旦发送失败、消息被 `Nack(requeue=true)` 重投，再次消费时幂等检查命中直接 `Ack`，重试机制完全失效。
-- `d.Headers["x-retry-count"] = ...` 修改的是本地结构体，**不会随 Nack 重投带回**，所以重试计数恒为 0，"最多重试 3 次"从未生效。
+接入真实 RabbitMQ 后暴露三个叠加问题：
+
+- **消费者必然 panic**：`d.Headers["x-retry-count"] = ...` 在消息没有自定义头时是向 nil map 赋值，
+  直接 `panic: assignment to entry in nil map`，**消费者进程整个退出**，
+  之后消息在队列里堆积无人消费（实测队列显示 `消息=3 消费者=0`）。
+- **幂等标记阻断重试**：`SetNX(msg:idempotent:xxx, "1", 0)` 写在**发送之前**且**永不过期**。
+  发送失败、消息被重投后，幂等检查命中直接 `Ack` —— 消息被静默丢弃，重试从未发生。
+- **重试计数传不回去**：修改 `d.Headers` 只改了本地结构体副本，**不会随 `Nack(requeue=true)` 重投带回**，
+  所以重试计数恒为 0，"最多重试 3 次"从未生效，且 requeue 会立即重投形成忙循环。
+
+**修复**：幂等改为"处理前查、成功后写"并设 7 天过期；重试改为**重新发布一条带递增 header 的消息**
+（不依赖 Nack 重投），重试副本排到队尾，退避由队列顺序自然形成，不阻塞消费循环。
+
+验证结果（注入 `booking_id=55`）：
+
+```
+[主队列] 通知失败（第 1/3 次），重新入队重试 booking_id=55
+[主队列] 通知失败（第 2/3 次），重新入队重试 booking_id=55
+[主队列] 通知失败（第 3/3 次），重新入队重试 booking_id=55
+[主队列] 通知彻底失败 booking_id=55
+死信队列 booking.created.dlq 消息=1
+数据库 notification_logs: booking_id=55 status=failed retry_count=3
+```
+
+另外修复了发布确认通道泄漏：原实现每次 `Publish` 都新建 `NotifyPublish` 通道却从不注销，
+长时间运行持续泄漏监听器；而"每次新建 + 立即注销"又会让确认信号收不到 ——
+实测出现"重试发布失败：等待 Broker Confirm 超时"但消息其实已成功入队。
+改为初始化时注册唯一确认通道，发布前排空残留确认避免串台。
 
 ### 6. 服务配置无法注入容器
 
@@ -201,6 +227,32 @@ DB_HOST=mysql REDIS_ADDR=redis:6379 RABBITMQ_URL=amqp://guest:guest@rabbitmq:567
 
 `CONFIG_PATH` 指定配置文件路径，未设置时按 `config/config.yaml` → `../config/config.yaml` → `../../config/config.yaml` 顺序查找。
 
+### 方式三：Windows 本机运行（本机已装 RabbitMQ 时的做法）
+
+本机已有 `D:\RabbitMQ\rabbitmq_server-3.13.7` 与 `D:\otp\ErlangOTP`，但 **RabbitMQ 依赖 Erlang，必须显式设置环境变量才能启动**（未设置时报 `ERLANG_HOME is not recognized` 之类的错误）。
+
+```bat
+set ERLANG_HOME=D:\otp\ErlangOTP
+set RABBITMQ_HOME=D:\RabbitMQ\rabbitmq_server-3.13.7
+set RABBITMQ_BASE=D:\RabbitMQ\data
+set PATH=%ERLANG_HOME%\bin;%RABBITMQ_HOME%\sbin;%PATH%
+"%RABBITMQ_HOME%\sbin\rabbitmq-plugins.bat" enable rabbitmq_management
+"%RABBITMQ_HOME%\sbin\rabbitmq-server.bat"
+```
+
+管理台：<http://localhost:15672>（guest / guest）。
+
+`D:\RabbitMQ\data\rabbitmq.conf` 中配置了两项：
+- `disk_free_limit.relative = 0.0001` —— **降低磁盘告警阈值**。
+  RabbitMQ 默认在剩余空间低于 50MB 时进入告警状态，而**告警状态下会阻塞所有发布操作**。
+  本机 C 盘可用空间偏低，实测启动时出现 `disk_almost_full` 告警，
+  导致 `booking.created` 事件发不出去。这是开发机容量问题而非代码缺陷，
+  但必须先解除告警才能验证通知链路。
+- `management.tcp.port = 15672` —— 启用管理台。
+
+> 排查提示：`rabbitmqctl alarms` 与 `rabbitmqctl listeners` 这两个子命令在 3.13 中不存在，
+> 应改用 `rabbitmqctl status` 查看 `Free disk space` 与告警信息。
+
 ---
 
 ## 接口一览
@@ -288,15 +340,32 @@ pending ──▶ confirmed ──▶ completed
 
 覆盖健康检查、认证、预约、时段冲突、**取消后重新预约**、**并发防超卖**、批量更新、限流。
 
-```bash
-# 先确保 MySQL / Redis 已启动，后端已运行
-pwsh -File scripts/integration-test.ps1
+```powershell
+# 先确保 MySQL / Redis / RabbitMQ 已启动，后端已运行
+powershell -ExecutionPolicy Bypass -File scripts\integration-test.ps1
 
 # 自定义地址与并发数
-pwsh -File scripts/integration-test.ps1 -BaseUrl http://localhost:8080 -Concurrency 100
+powershell -ExecutionPolicy Bypass -File scripts\integration-test.ps1 -BaseUrl http://localhost:8080 -Concurrency 100
 ```
 
-脚本会打印每条用例的通过/失败，并返回退出码（0=全部通过）。
+脚本会打印每条用例的通过/失败，并返回退出码（0=全部通过）。当前实测 **32 项断言全部通过**：
+
+```
+7. 【核心】取消后时段必须能被重新预约
+   [PASS] 取消后同一时段可重新预约（原实现此处必然失败）
+8. 【核心】并发抢同一时段，只能有 1 个成功
+   并发数: 30   结果: 成功=1  时段占用=3  限流429=26  其它=0
+   [PASS] 并发抢占下恰好 1 个成功（防超卖）
+   [PASS] 数据库中该时段仅 1 条活跃预约
+10. 限流
+   快速连发 12 次下单: 成功=3  429=9
+```
+
+> **两个容易踩的坑**（都已在脚本中处理，自行改脚本时注意）：
+> 1. 脚本必须保存为 **UTF-8 with BOM**。Windows PowerShell 5.1 会把无 BOM 的 UTF-8
+>    当作 ANSI 读取，中文字符串乱码后连语法解析都会失败。
+> 2. 限流中间件只挂在 `POST /book/:slug/booking`（下单）。
+>    `GET /book/:slug`（公开页）没有限流中间件，用它验证限流会得出"限流失效"的错误结论。
 
 ### 单元测试
 
@@ -304,6 +373,34 @@ pwsh -File scripts/integration-test.ps1 -BaseUrl http://localhost:8080 -Concurre
 cd backend
 go test ./...
 go vet ./...
+```
+
+### 验证消息重试与死信
+
+`cmd/consumer` 的 `simulateSend` 会对 `bookingID % 5 == 0` 的预约造失败，用于验证重试链路。
+可注入一条消息直接验证：
+
+```powershell
+$auth = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("guest:guest"))
+$payload = @{
+  properties = @{ content_type = "application/json"; delivery_mode = 2; message_id = "retry-test" }
+  routing_key = "booking.created"
+  payload = (@{ type="created"; booking_id=55; tenant_id=1; customer_name="重试测试"
+                service_name="洗牙"; book_date="2026-10-01"; book_time="09:00"
+                status="pending"; msg_id="retry-test" } | ConvertTo-Json -Compress)
+  payload_encoding = "string"
+} | ConvertTo-Json -Depth 5
+Invoke-RestMethod -Method POST -Headers @{Authorization="Basic $auth"; "Content-Type"="application/json"} `
+  -Uri 'http://localhost:15672/api/exchanges/%2F/booking.events/publish' -Body $payload
+```
+
+预期在消费者日志看到三次重试后转入死信，且数据库中留下失败记录：
+
+```
+[主队列] 通知失败（第 1/3 次），重新入队重试 booking_id=55
+[主队列] 通知失败（第 2/3 次），重新入队重试 booking_id=55
+[主队列] 通知失败（第 3/3 次），重新入队重试 booking_id=55
+[主队列] 通知彻底失败 booking_id=55
 ```
 
 ### 压测
