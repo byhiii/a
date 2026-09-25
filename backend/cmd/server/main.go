@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"log"
 
 	"scheduling-saas/internal/config"
@@ -100,8 +99,8 @@ func main() {
 	)
 
 	// 7. 启动服务
-	addr := fmt.Sprintf(":%d", cfg.Server.Port)
-	log.Printf("服务启动: http://localhost%s", addr)
+	addr := cfg.Server.ListenAddr()
+	log.Printf("服务监听 %s", addr)
 	// log.Fatalf 不支持 %w（只支持 %v），此前误用会导致 go vet 报错
 	if err := r.Run(addr); err != nil {
 		log.Fatalf("服务启动失败: %v", err)

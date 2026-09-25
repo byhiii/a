@@ -20,6 +20,10 @@ type Config struct {
 type ServerConfig struct {
 	Port int    `yaml:"port"`
 	Mode string `yaml:"mode"`
+	// Addr 显式监听地址，留空则用 ":{port}"。
+	// Windows 下 ":{port}" 会绑到仅 IPv6 的 "::"，纯 IPv4 客户端连不上，
+	// 需要跨网络（如从 WSL 访问 Windows 上的服务）时应设为 "0.0.0.0:{port}"。
+	Addr string `yaml:"addr"`
 }
 
 type DatabaseConfig struct {
@@ -53,6 +57,18 @@ func (d *DatabaseConfig) DSN() string {
 }
 
 // Load 从 YAML 文件加载配置
+// ListenAddr 返回 HTTP 服务应监听的地址。
+//
+// 未显式配置 addr 时回退为 ":{port}"。注意在 Windows 上这会绑定到仅 IPv6 的
+// "::"，纯 IPv4 客户端与 WSL2 的 localhost 转发都连不上；需要跨网络访问时
+// 请显式设置 server.addr 或环境变量 SERVER_ADDR 为 "0.0.0.0:{port}"。
+func (s ServerConfig) ListenAddr() string {
+	if s.Addr != "" {
+		return s.Addr
+	}
+	return fmt.Sprintf(":%d", s.Port)
+}
+
 // 环境变量优先级高于 YAML（如 DB_PASSWORD 覆盖 database.password）
 func Load(configPath string) (*Config, error) {
 	data, err := os.ReadFile(configPath)
@@ -106,6 +122,10 @@ func applyEnvOverrides(cfg *Config) {
 	// 服务
 	envInt("SERVER_PORT", &cfg.Server.Port)
 	envStr("SERVER_MODE", &cfg.Server.Mode)
+	// 监听地址单独开放：默认只写端口时 gin 会绑到 ":8080"，
+	// 在 Windows 上实际是仅 IPv6 的 "::"，纯 IPv4 客户端（以及 WSL2 的
+	// localhost 转发）会连不上。需要跨网络访问时显式设为 "0.0.0.0:8080"。
+	envStr("SERVER_ADDR", &cfg.Server.Addr)
 
 	// MySQL
 	envStr("DB_HOST", &cfg.Database.Host)

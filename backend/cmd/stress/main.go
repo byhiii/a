@@ -19,7 +19,18 @@ import (
 	"scheduling-saas/pkg/metrics"
 )
 
-const serverURL = "http://localhost:8080"
+// serverURL 压测目标地址。
+// 默认 localhost:8080；可通过环境变量 STRESS_URL 覆盖，例如从 WSL 访问
+// Windows 上运行的服务时需要填宿主 IP（WSL2 的 localhost 转发对仅监听
+// IPv6 的服务不生效）：STRESS_URL=http://172.31.64.1:8080
+var serverURL = envOr("STRESS_URL", "http://localhost:8080")
+
+func envOr(key, def string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return def
+}
 
 var httpClient = &http.Client{
 	Timeout: 60 * time.Second,
