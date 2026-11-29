@@ -392,24 +392,61 @@ func getService(slug string) *testService {
 		} `json:"data"`
 	}
 	body, _ := io.ReadAll(resp.Body)
-	json.Unmarshal(body, &data)
+	if err := json.Unmarshal(body, &data); err != nil {
+		fmt.Printf("❌ 解析商户信息失败 (HTTP %d): %v\n", resp.StatusCode, err)
+		return nil
+	}
 	if len(data.Data.Services) == 0 {
-		fmt.Println("❌ 未找到服务")
+		fmt.Printf("❌ 未找到服务：商户 %q 不存在或没有可预约的服务项目 (HTTP %d)\n", slug, resp.StatusCode)
 		return nil
 	}
 	return &testService{ID: data.Data.Services[0].ID}
 }
 
+// parseArgs 解析命令行参数。
+//
+// 历史坑：README 里写的是 `-slug dentist -mode same -c 200` 这种带 flag 的用法，
+// 但旧实现只按"非数字就当 slug"来解析，于是 "-slug" 这个字面量被当成了 slug 值，
+// 请求打到 /api/v1/book/-slug 返回 404，最终报出含义完全无关的"未找到服务"。
+//
+// 现在显式识别 -slug / -mode / -c 三个 flag，同时保留纯位置参数的写法。
 func parseArgs() (slug string, concurrency, parallel int, mode string) {
 	slug = "dentist"
 	concurrency = 500
 	parallel = 500
 	mode = modeSame
 
-	// rate 模式下，数字参数依次解释为 worker 数与持续秒数
 	var nums []int
+	args := os.Args[1:]
 
-	for _, arg := range os.Args[1:] {
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+
+		// 带值的 flag：取下一个参数作为值，并跳过它
+		switch arg {
+		case "-slug", "--slug":
+			if i+1 < len(args) {
+				slug = args[i+1]
+				i++
+			}
+			continue
+		case "-mode", "--mode":
+			if i+1 < len(args) {
+				mode = args[i+1]
+				i++
+			}
+			continue
+		case "-c", "--c", "-concurrency", "--concurrency":
+			if i+1 < len(args) {
+				if n, err := strconv.Atoi(args[i+1]); err == nil {
+					nums = append(nums, n)
+				}
+				i++
+			}
+			continue
+		}
+
+		// rate 模式下，数字参数依次解释为 worker 数与持续秒数
 		switch arg {
 		case modeSame, modeRandom, modeClean, modeStep, modeRate:
 			mode = arg
@@ -417,6 +454,7 @@ func parseArgs() (slug string, concurrency, parallel int, mode string) {
 			if n, err := strconv.Atoi(arg); err == nil {
 				nums = append(nums, n)
 			} else if slug == "dentist" {
+				// 兼容纯位置参数写法：stress dentist same 200
 				slug = arg
 			}
 		}
