@@ -421,7 +421,7 @@ go run ./cmd/stress -slug <商户slug> -mode clean     # 清理测试数据
 > 判断结果必须同时看 `success` / `rejected` / `rate_limited` / `errors` 四项。
 > 仓库中旧报告 `stress-report-dentist-*.json` 的 `errors` 占绝大多数
 > （并发 1000 时 success=1、errors=730），说明当时请求大量失败，
-> 那些 QPS 数字没有参考价值，不要写进简历。
+> 那些 QPS 数字没有参考价值。
 
 ---
 
@@ -444,7 +444,3 @@ go run ./cmd/stress -slug <商户slug> -mode clean     # 清理测试数据
 - [ ] 预约提醒定时任务（提前 24 小时通知）
 - [ ] 前端管理端补齐设置页与工作时间页
 - [ ] 接入真实短信服务商
-
-## License
-
-MIT
