@@ -1,7 +1,6 @@
 package service
 
 import (
-	"fmt"
 	"time"
 
 	"scheduling-saas/internal/database"
@@ -109,6 +108,3 @@ func (s *DashboardService) getTrends(tenantID uint) []dto.TrendItem {
 	}
 	return trends
 }
-
-// 防止未使用导入
-var _ = fmt.Sprintf
