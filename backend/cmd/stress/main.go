@@ -35,7 +35,7 @@ func envOr(key, def string) string {
 var httpClient = &http.Client{
 	Timeout: 60 * time.Second,
 	Transport: &http.Transport{
-		DialContext: (&net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
+		DialContext:  (&net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
 		MaxIdleConns: 500, MaxIdleConnsPerHost: 500, MaxConnsPerHost: 500,
 	},
 }
@@ -163,7 +163,6 @@ func runRateStress(slug string) {
 		cleanRedisLocks()
 	}
 }
-
 
 // ==================== 单次压测 ====================
 
@@ -329,9 +328,9 @@ func printReport(s metrics.Stats, mode string) {
 
 func saveReport(slug string, reports []metrics.Stats) {
 	report := struct {
-		Time   string           `json:"time"`
-		Slug   string           `json:"slug"`
-		Steps  []metrics.Stats  `json:"steps"`
+		Time  string          `json:"time"`
+		Slug  string          `json:"slug"`
+		Steps []metrics.Stats `json:"steps"`
 	}{
 		Time:  time.Now().Format("2006-01-02 15:04:05"),
 		Slug:  slug,
@@ -388,7 +387,9 @@ func getService(slug string) *testService {
 	defer resp.Body.Close()
 	var data struct {
 		Data struct {
-			Services []struct{ ID int `json:"id"` } `json:"services"`
+			Services []struct {
+				ID int `json:"id"`
+			} `json:"services"`
 		} `json:"data"`
 	}
 	body, _ := io.ReadAll(resp.Body)

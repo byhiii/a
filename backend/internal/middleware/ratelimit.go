@@ -68,8 +68,12 @@ func readTenantRateConfig(tid uint) (cap, rate int, ok bool) {
 	var s model.TenantSetting
 	if err := database.DB.Where("tenant_id = ?", tid).First(&s).Error; err == nil {
 		cap, rate = s.RateLimitCapacity, s.RateLimitRate
-		if cap <= 0 { cap = 10 }
-		if rate <= 0 { rate = 2 }
+		if cap <= 0 {
+			cap = 10
+		}
+		if rate <= 0 {
+			rate = 2
+		}
 		// 写入 Redis 缓存，5 分钟过期
 		database.Redis.Set(ctx, cacheKey, fmt.Sprintf("%d:%d", cap, rate), 5*time.Minute)
 		return cap, rate, true

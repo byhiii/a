@@ -5,11 +5,11 @@ package model
 // day_of_week: 0=周日 1=周一 ... 6=周六
 type WorkingHours struct {
 	BaseModel
-	TenantID   uint   `gorm:"index;not null;comment:所属租户ID" json:"tenant_id"`
-	DayOfWeek  int    `gorm:"not null;comment:星期几(0-6)" json:"day_of_week"`
-	StartTime  string `gorm:"type:varchar(5);not null;comment:开始时间 HH:MM" json:"start_time"` // "09:00"
-	EndTime    string `gorm:"type:varchar(5);not null;comment:结束时间 HH:MM" json:"end_time"`   // "17:00"
-	IsActive   bool   `gorm:"default:true;comment:是否启用" json:"is_active"`
+	TenantID  uint   `gorm:"index;not null;comment:所属租户ID" json:"tenant_id"`
+	DayOfWeek int    `gorm:"not null;comment:星期几(0-6)" json:"day_of_week"`
+	StartTime string `gorm:"type:varchar(5);not null;comment:开始时间 HH:MM" json:"start_time"` // "09:00"
+	EndTime   string `gorm:"type:varchar(5);not null;comment:结束时间 HH:MM" json:"end_time"`   // "17:00"
+	IsActive  bool   `gorm:"default:true;comment:是否启用" json:"is_active"`
 }
 
 // WeekDayName 返回中文星期名称

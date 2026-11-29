@@ -24,12 +24,12 @@ type CustomerLoginResp struct {
 
 // TenantPublicItem 租户列表项（公开）
 type TenantPublicItem struct {
-	ID             uint   `json:"id"`
-	Name           string `json:"name"`
-	Slug           string `json:"slug"`
-	ServiceCount   int64  `json:"service_count"`
-	BookingCount   int64  `json:"booking_count"`
-	FirstService   string `json:"first_service"` // 代表服务名
+	ID           uint   `json:"id"`
+	Name         string `json:"name"`
+	Slug         string `json:"slug"`
+	ServiceCount int64  `json:"service_count"`
+	BookingCount int64  `json:"booking_count"`
+	FirstService string `json:"first_service"` // 代表服务名
 }
 
 // TenantPublicListResp 租户列表响应
@@ -40,10 +40,10 @@ type TenantPublicListResp struct {
 
 // TenantDetailResp 租户详情（公开，含完整服务列表）
 type TenantDetailResp struct {
-	ID          uint                      `json:"id"`
-	Name        string                    `json:"name"`
-	Slug        string                    `json:"slug"`
-	Description string                    `json:"description"`
-	Services    []PublicServiceItem       `json:"services"`
-	Hours       []WorkingHoursResp        `json:"working_hours"`
+	ID          uint                `json:"id"`
+	Name        string              `json:"name"`
+	Slug        string              `json:"slug"`
+	Description string              `json:"description"`
+	Services    []PublicServiceItem `json:"services"`
+	Hours       []WorkingHoursResp  `json:"working_hours"`
 }

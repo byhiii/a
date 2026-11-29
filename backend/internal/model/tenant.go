@@ -9,4 +9,3 @@ type Tenant struct {
 	Slug        string `gorm:"type:varchar(50);uniqueIndex;not null;comment:预约链接标识" json:"slug"`
 	Description string `gorm:"type:varchar(500);comment:店铺描述" json:"description"`
 }
-

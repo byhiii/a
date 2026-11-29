@@ -8,17 +8,17 @@ import (
 
 // Stats 压测阶段统计
 type Stats struct {
-	Concurrency   int           `json:"concurrency"`
-	Success       int64         `json:"success"`
-	Rejected      int64         `json:"rejected"`
-	RateLimited   int64         `json:"rate_limited"`
-	Errors        int64         `json:"errors"`
-	TotalTime     time.Duration `json:"total_time"`
-	QPS           float64       `json:"qps"`
-	AvgRT         time.Duration `json:"avg_rt"`
-	P50RT         time.Duration `json:"p50_rt"`
-	P99RT         time.Duration `json:"p99_rt"`
-	MemMB         float64       `json:"mem_mb"`
+	Concurrency int           `json:"concurrency"`
+	Success     int64         `json:"success"`
+	Rejected    int64         `json:"rejected"`
+	RateLimited int64         `json:"rate_limited"`
+	Errors      int64         `json:"errors"`
+	TotalTime   time.Duration `json:"total_time"`
+	QPS         float64       `json:"qps"`
+	AvgRT       time.Duration `json:"avg_rt"`
+	P50RT       time.Duration `json:"p50_rt"`
+	P99RT       time.Duration `json:"p99_rt"`
+	MemMB       float64       `json:"mem_mb"`
 }
 
 // Collector 线程安全的指标收集器

@@ -19,7 +19,7 @@ func InitRedis(cfg *config.RedisConfig) error {
 		DB:           cfg.DB,
 		PoolSize:     100, // 连接池大小（Lua 脚本极快，多连接减少排队）
 		MinIdleConns: 10,  // 最小空闲连接
-		MaxRetries:   2,  // 失败重试次数
+		MaxRetries:   2,   // 失败重试次数
 	})
 
 	if err := rdb.Ping(context.Background()).Err(); err != nil {

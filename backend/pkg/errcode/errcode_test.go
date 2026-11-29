@@ -6,8 +6,8 @@ import (
 
 func TestMessageExists(t *testing.T) {
 	tests := []struct {
-		code    int
-		expect  string
+		code   int
+		expect string
 	}{
 		{Success, "成功"},
 		{ErrInternal, "服务器内部错误"},
