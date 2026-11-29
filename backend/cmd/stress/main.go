@@ -13,9 +13,11 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
+	"scheduling-saas/internal/config"
 	"scheduling-saas/pkg/metrics"
 )
 
@@ -356,21 +358,48 @@ func cleanOnce() {
 	cleanMySQL()
 }
 
+// cleanMySQL 删除压测写入的数据。
+//
+// 连接信息来自与后端同一份配置（config.AutoLoad 已做环境变量覆盖），
+// 口令因此不在源码里出现；也不通过 -p 参数传递——命令行参数在 ps 里
+// 对同机其他用户可见。
 func cleanMySQL() {
-	sql := "DELETE FROM scheduling_saas.bookings WHERE customer_name LIKE '压测%'"
-	out, err := exec.Command("mysql", "-h", "127.0.0.1", "-u", "root", "-p123456", "-e", sql).CombinedOutput()
+	cfg, err := config.AutoLoad()
 	if err != nil {
-		fmt.Printf("   [WARN] MySQL 清理失败: %v\n", err)
-	} else {
-		_ = out
+		fmt.Printf("   [WARN] 读取配置失败，跳过 MySQL 清理: %v\n", err)
+		return
+	}
+	db := cfg.Database
+	sql := fmt.Sprintf("DELETE FROM %s.bookings WHERE customer_name LIKE '压测%%'", db.DBName)
+	cmd := exec.Command("mysql",
+		"-h", db.Host,
+		"-P", strconv.Itoa(db.Port),
+		"-u", db.User,
+		"-e", sql,
+	)
+	cmd.Env = append(os.Environ(), "MYSQL_PWD="+db.Password)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		fmt.Printf("   [WARN] MySQL 清理失败: %v (%s)\n", err, strings.TrimSpace(string(out)))
 	}
 }
 
 func cleanRedisLocks() {
-	out, err := exec.Command("redis-cli", "-h", "127.0.0.1", "-p", "6379", "EVAL",
-		"local k=redis.call('keys','slot:*'); for i=1,#k do redis.call('del',k[i]) end", "0").CombinedOutput()
+	cfg, err := config.AutoLoad()
 	if err != nil {
-		_ = out
+		fmt.Printf("   [WARN] 读取配置失败，跳过 Redis 清理: %v\n", err)
+		return
+	}
+	host, port, ok := strings.Cut(cfg.Redis.Addr, ":")
+	if !ok {
+		host, port = "127.0.0.1", "6379"
+	}
+	cmd := exec.Command("redis-cli", "-h", host, "-p", port, "EVAL",
+		"local k=redis.call('keys','slot:*'); for i=1,#k do redis.call('del',k[i]) end", "0")
+	if cfg.Redis.Password != "" {
+		cmd.Env = append(os.Environ(), "REDISCLI_AUTH="+cfg.Redis.Password)
+	}
+	if out, err := cmd.CombinedOutput(); err != nil {
+		fmt.Printf("   [WARN] Redis 清理失败: %v (%s)\n", err, strings.TrimSpace(string(out)))
 	}
 }
 
