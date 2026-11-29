@@ -16,7 +16,7 @@ services:
     image: mysql:8.0
     container_name: scheduling-mysql
     environment:
-      MYSQL_ROOT_PASSWORD: 123456
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:-123456}
       MYSQL_DATABASE: scheduling_saas
     ports:
       - "3307:3306"
@@ -26,7 +26,7 @@ services:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_unicode_ci
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p123456"]
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p${DB_PASSWORD:-123456}"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -75,6 +75,9 @@ services:
     environment:
       # 与 Dockerfile 中实际拷贝的路径保持一致
       CONFIG_PATH: /app/config/config.docker.yaml
+      # 数据库口令与 JWT 密钥不写进配置文件，由外部注入（未设置时用本地开发默认值）
+      DB_PASSWORD: ${DB_PASSWORD:-123456}
+      JWT_SECRET: ${JWT_SECRET:-dev-only-change-me}
       # 如需临时覆盖，环境变量优先级高于配置文件：
       # DB_HOST: mysql
       # REDIS_ADDR: redis:6379

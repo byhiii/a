@@ -12,6 +12,7 @@ database:
   host: mysql
   port: 3306
   user: root
+  # 由 docker-compose 通过 DB_PASSWORD 注入，与 mysql 服务的 MYSQL_ROOT_PASSWORD 同源
   password: "123456"
   dbname: scheduling_saas
   charset: utf8mb4
@@ -25,5 +26,6 @@ rabbitmq:
   url: "amqp://guest:guest@rabbitmq:5672/"
 
 jwt:
-  secret: "scheduling-saas-jwt-secret-key-2026"
+  # 必须由环境变量 JWT_SECRET 覆盖，容器内不要使用仓库里的占位值
+  secret: "dev-only-change-me"
   expire_hours: 24
