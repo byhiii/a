@@ -227,6 +227,10 @@ DB_HOST=mysql REDIS_ADDR=redis:6379 RABBITMQ_URL=amqp://guest:guest@rabbitmq:567
 
 `CONFIG_PATH` 指定配置文件路径，未设置时按 `config/config.yaml` → `../config/config.yaml` → `../../config/config.yaml` 顺序查找。
 
+> **仓库里的口令与密钥只是本地开发占位值**（`DB_PASSWORD` 默认 `123456`，`JWT_SECRET` 默认
+> `dev-only-change-me`）。任何非本地环境都必须用环境变量覆盖这两项——把固定字符串当 JWT 签名
+> 密钥等于把私钥公开在仓库里。压测工具的清理逻辑也从同一份配置读连接信息，源码里不含口令。
+
 ### 方式三：Windows 本机运行（本机已装 RabbitMQ 时的做法）
 
 本机已有 `D:\RabbitMQ\rabbitmq_server-3.13.7` 与 `D:\otp\ErlangOTP`，但 **RabbitMQ 依赖 Erlang，必须显式设置环境变量才能启动**（未设置时报 `ERLANG_HOME is not recognized` 之类的错误）。
