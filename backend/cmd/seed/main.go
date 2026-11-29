@@ -110,7 +110,7 @@ func main() {
 			Name: t.Name, Email: t.Email, Password: hash("123456"), Slug: t.Slug,
 		}
 		db.Create(&tenant)
-		log.Printf("✅ 租户: %s  (slug=%s)", tenant.Name, tenant.Slug)
+		log.Printf("[OK] 租户: %s  (slug=%s)", tenant.Name, tenant.Slug)
 
 		for _, s := range t.Services {
 			db.Create(&model.ServiceItem{

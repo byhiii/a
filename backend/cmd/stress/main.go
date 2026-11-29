@@ -142,10 +142,10 @@ func runRateStress(slug string) {
 	fmt.Println("─────── 结果 ───────")
 	fmt.Printf("总请求:          %d\n", total)
 	fmt.Printf("实际时长:        %v\n", elapsed)
-	fmt.Printf("✅ 成功写入:      %d\n", s.Success)
-	fmt.Printf("❌ 时段冲突拒绝:  %d\n", s.Rejected)
-	fmt.Printf("🚫 被限流(429):   %d\n", s.RateLimited)
-	fmt.Printf("⚠️  连接错误:     %d\n", s.Errors)
+	fmt.Printf("[OK]   成功写入: %d\n", s.Success)
+	fmt.Printf("[FAIL] 时段冲突: %d\n", s.Rejected)
+	fmt.Printf("[429]  限流拒绝: %d\n", s.RateLimited)
+	fmt.Printf("[WARN] 连接错误: %d\n", s.Errors)
 	fmt.Println("─────── 吞吐 ───────")
 	fmt.Printf("成功写入 QPS:    %.2f 次/秒   ← 真实预订创建速率\n", s.QPS)
 	fmt.Printf("总请求吞吐:      %.0f 次/秒   ← 含限流与失败，参考值\n", float64(total)/elapsed.Seconds())
@@ -158,7 +158,7 @@ func runRateStress(slug string) {
 	fmt.Println("    需先调高该接口的限流参数。")
 
 	if s.Success > 0 {
-		fmt.Printf("🧹 清理 %d 条测试数据\n", s.Success)
+		fmt.Printf("清理 %d 条测试数据\n", s.Success)
 		cleanMySQL()
 		cleanRedisLocks()
 	}
@@ -225,7 +225,7 @@ func runOnce(slug, mode string, concurrency, parallel, stepIdx int, report *[]me
 
 	// 清理本次测试数据
 	if s.Success > 0 {
-		fmt.Printf("   🧹 清理 %d 条测试数据\n", s.Success)
+		fmt.Printf("   清理 %d 条测试数据\n", s.Success)
 		cleanOnce()
 	}
 }
@@ -303,25 +303,25 @@ func runStepStress(slug string) {
 
 func printReport(s metrics.Stats, mode string) {
 	fmt.Println("─────── 结果 ───────")
-	fmt.Printf("请求:           %d\n", s.Concurrency)
-	fmt.Printf("耗时:           %v\n", s.TotalTime)
-	fmt.Printf("QPS:            %.0f req/s\n", s.QPS)
-	fmt.Printf("✅ 成功:         %d\n", s.Success)
-	fmt.Printf("❌ Redis 拦截:   %d\n", s.Rejected)
-	fmt.Printf("🚫 限流:         %d\n", s.RateLimited)
-	fmt.Printf("⚠️  错误:        %d\n", s.Errors)
-	fmt.Printf("平均 RT:        %v\n", s.AvgRT)
-	fmt.Printf("P50 RT:         %v\n", s.P50RT)
-	fmt.Printf("P99 RT:         %v\n", s.P99RT)
-	fmt.Printf("堆内存:         %.1f MB\n", s.MemMB)
+	fmt.Printf("请求:            %d\n", s.Concurrency)
+	fmt.Printf("耗时:            %v\n", s.TotalTime)
+	fmt.Printf("QPS:             %.0f req/s\n", s.QPS)
+	fmt.Printf("[OK]   成功:     %d\n", s.Success)
+	fmt.Printf("[FAIL] 拦截:     %d\n", s.Rejected)
+	fmt.Printf("[429]  限流:     %d\n", s.RateLimited)
+	fmt.Printf("[WARN] 错误:     %d\n", s.Errors)
+	fmt.Printf("平均 RT:         %v\n", s.AvgRT)
+	fmt.Printf("P50 RT:          %v\n", s.P50RT)
+	fmt.Printf("P99 RT:          %v\n", s.P99RT)
+	fmt.Printf("堆内存:          %.1f MB\n", s.MemMB)
 
 	if mode == modeSame {
 		if s.Success == 1 {
-			fmt.Println("\n✅ 零超卖！")
+			fmt.Println("\n[PASS] 零超卖")
 		} else if s.Success > 1 {
-			fmt.Printf("\n❌ 超卖！%d 人成功\n", s.Success)
+			fmt.Printf("\n[FAIL] 超卖：%d 人成功\n", s.Success)
 		} else {
-			fmt.Println("\n⚠️  无成功请求（可能是 Redis 有旧锁）")
+			fmt.Println("\n[WARN] 无成功请求（可能是 Redis 有旧锁）")
 		}
 	}
 }
@@ -341,13 +341,13 @@ func saveReport(slug string, reports []metrics.Stats) {
 	filename := fmt.Sprintf("stress-report-%s-%s.json", slug, time.Now().Format("2006-01-02_150405"))
 	path := filepath.Join(".", filename)
 	os.WriteFile(path, data, 0644)
-	fmt.Printf("\n📄 报告已保存: %s\n", path)
+	fmt.Printf("\n报告已保存: %s\n", path)
 }
 
 // ==================== 清理 ====================
 
 func cleanTestData() {
-	fmt.Println("🧹 清理所有压测数据...")
+	fmt.Println("清理所有压测数据...")
 	cleanMySQL()
 	cleanRedisLocks()
 }
@@ -360,7 +360,7 @@ func cleanMySQL() {
 	sql := "DELETE FROM scheduling_saas.bookings WHERE customer_name LIKE '压测%'"
 	out, err := exec.Command("mysql", "-h", "127.0.0.1", "-u", "root", "-p123456", "-e", sql).CombinedOutput()
 	if err != nil {
-		fmt.Printf("   ⚠️  MySQL 清理失败: %v\n", err)
+		fmt.Printf("   [WARN] MySQL 清理失败: %v\n", err)
 	} else {
 		_ = out
 	}
@@ -381,7 +381,7 @@ type testService struct{ ID int }
 func getService(slug string) *testService {
 	resp, err := httpClient.Get(fmt.Sprintf("%s/api/v1/book/%s", serverURL, slug))
 	if err != nil {
-		fmt.Printf("❌ 无法连接服务器: %v\n", err)
+		fmt.Printf("[FAIL] 无法连接服务器: %v\n", err)
 		return nil
 	}
 	defer resp.Body.Close()
@@ -394,11 +394,11 @@ func getService(slug string) *testService {
 	}
 	body, _ := io.ReadAll(resp.Body)
 	if err := json.Unmarshal(body, &data); err != nil {
-		fmt.Printf("❌ 解析商户信息失败 (HTTP %d): %v\n", resp.StatusCode, err)
+		fmt.Printf("[FAIL] 解析商户信息失败 (HTTP %d): %v\n", resp.StatusCode, err)
 		return nil
 	}
 	if len(data.Data.Services) == 0 {
-		fmt.Printf("❌ 未找到服务：商户 %q 不存在或没有可预约的服务项目 (HTTP %d)\n", slug, resp.StatusCode)
+		fmt.Printf("[FAIL] 未找到服务：商户 %q 不存在或没有可预约的服务项目 (HTTP %d)\n", slug, resp.StatusCode)
 		return nil
 	}
 	return &testService{ID: data.Data.Services[0].ID}

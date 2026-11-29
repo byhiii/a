@@ -44,12 +44,12 @@ func main() {
 
 	// 2.1 连接 Redis
 	if err := database.InitRedis(&cfg.Redis); err != nil {
-		log.Printf("⚠️  Redis 初始化失败（时段抢占将降级为 MySQL 检查）: %v", err)
+		log.Printf("[WARN] Redis 初始化失败（时段抢占将降级为 MySQL 检查）: %v", err)
 	}
 
 	// 2.2 连接 RabbitMQ
 	if err := mq.InitRabbitMQ(&cfg.RabbitMQ); err != nil {
-		log.Printf("⚠️  RabbitMQ 初始化失败（异步通知暂不可用）: %v", err)
+		log.Printf("[WARN] RabbitMQ 初始化失败（异步通知暂不可用）: %v", err)
 	}
 
 	// 2.3 启动 Worker Pool（8 个 worker，队列 1024）
