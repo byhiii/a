@@ -4,7 +4,7 @@
 #   docker compose up -d --build
 #   curl http://localhost:8080/readyz
 #
-# 端口映射刻意避开本机常用端口，防止与已装的 MySQL/Redis 冲突：
+# 端口映射避开本机常用端口，防止与已装的 MySQL/Redis 冲突：
 #   宿主机 3307 → 容器 3306
 #   宿主机 6380 → 容器 6379
 #
